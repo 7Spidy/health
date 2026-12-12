@@ -1,0 +1,49 @@
+name: Health sync
+
+on:
+  schedule:
+    - cron: "40 1 * * *"   # 07:10 IST daily
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Days to sync, ending today (max 62; use 62 once to backfill)"
+        default: "3"
+
+# Never run two at once: WHOOP refresh tokens rotate, so overlapping runs would
+# invalidate each other's token.
+concurrency:
+  group: health-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Sync WHOOP + Platewise to Notion
+        env:
+          WHOOP_CLIENT_ID: ${{ secrets.WHOOP_CLIENT_ID }}
+          WHOOP_CLIENT_SECRET: ${{ secrets.WHOOP_CLIENT_SECRET }}
+          WHOOP_REFRESH_TOKEN: ${{ secrets.WHOOP_REFRESH_TOKEN }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          PLATEWISE_URL: ${{ secrets.PLATEWISE_URL }}
+          PLATEWISE_SYNC_TOKEN: ${{ secrets.PLATEWISE_SYNC_TOKEN }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_DATA_SOURCE_ID: 43203aac-efd1-8144-92a1-000b580b29df
+        run: python -m health_sync.main --days "${{ github.event.inputs.days || '3' }}"
+
+  test:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest && pytest -q

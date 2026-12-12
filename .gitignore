@@ -1,0 +1,4 @@
+.whoop_refresh_token
+.env
+__pycache__/
+.pytest_cache/
